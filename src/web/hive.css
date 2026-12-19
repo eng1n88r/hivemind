@@ -527,3 +527,10 @@ body.login { align-items: center; justify-content: center; }
 .rooms.mode-b .room-body > .vacant, .rooms.mode-b .room-body > .empty { grid-column: 1 / -1; justify-self: center; align-self: center; }
 .bar > .grow { display: none; }
 .bar > .filters { margin-left: auto; }
+.room-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; width: 100%; min-height: 42px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: var(--card); color: var(--soft); font-size: 13px; }
+.room-more b { font-weight: 600; color: var(--text); }
+.room-more .ic { color: var(--muted); }
+.room-more[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.room-more:hover { background: var(--tab-on); }
+.room-more:focus-visible { outline-offset: -3px; }
+.more-sum { color: var(--muted); font-size: 12px; }

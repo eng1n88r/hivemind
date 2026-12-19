@@ -8,8 +8,9 @@ const S = {
   sort: { key: 'cost', dir: -1 }, tfilter: '', raw: false, arm: null, note: null, menu: false, pickMenu: null, closing: null,
   toast: null, raising: null, copied: null, cancelArm: false, danger: false, add: blankAdd(), token: null,
   out: { id: null, chunks: [], seq: 0, ver: 0, loading: false, pending: [] }, full: null,
-  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1',
+  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1', cols: { a: 2, b: 2 }, open: new Set(),
 };
+try { for (const name of JSON.parse(sessionStorage.getItem('hm_open') || '[]')) S.open.add(String(name)); } catch (_) { S.open.clear(); }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
 const enc = encodeURIComponent;
@@ -164,7 +165,7 @@ function normRepo(v) {
     key: str(r.key), name: str(r.name), path: str(r.path), isRepo: !!r.isRepo, sessions: arr(r.sessions).map(str), branch: str(r.branch), upstream: str(r.upstream),
     ahead: int(r.ahead), behind: int(r.behind), dirty: int(r.dirty), staged: int(r.staged), untracked: int(r.untracked), add: int(r.add), del: int(r.del),
     files: arr(r.files).map((f) => ({ st: str(obj(f).st), staged: !!obj(f).staged, path: str(obj(f).path) })), unpushed: arr(r.unpushed).map((c) => ({ hash: str(obj(c).hash), subject: str(obj(c).subject) })),
-    lastCommit: lc ? { hash: str(lc.hash), subject: str(lc.subject), when: str(lc.when) } : null,
+    lastCommit: lc ? { hash: str(lc.hash), subject: str(lc.subject), when: Number(lc.at) > 0 ? ago(Number(lc.at)) : str(lc.when) } : null,
   };
 }
 function normGrave(v) {
@@ -337,6 +338,28 @@ function vacant(kind, a) {
 }
 const roomState = (a, count) => (!a.online ? 'offline' : !hasDesks(a) ? 'nomodule' : !count ? 'empty' : 'ok');
 
+const roomLimit = () => { const c = Math.max(1, S.cols[S.card]); return c * Math.max(1, Math.round(4 / c)); };
+function measureCols() {
+  const first = document.querySelector('.rooms .room-body .card, .rooms .room-body .cb');
+  const body = first ? first.parentElement : document.querySelector('.rooms .room-body');
+  if (!body) return S.cols[S.card];
+  const cs = getComputedStyle(body);
+  const gap = parseFloat(cs.columnGap) || 12;
+  const inner = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const unit = S.card === 'b' ? 290 : first ? first.getBoundingClientRect().width : 224;
+  return Math.max(1, Math.floor((inner + gap) / (unit + gap)));
+}
+function roomMore(a, mine, limit, bodyId) {
+  if (mine.length <= limit) return '';
+  const open = S.open.has(a.name);
+  const hidden = mine.slice(limit);
+  const n = (st) => hidden.filter((s) => s.status === st).length;
+  const parts = [];
+  if (n('waiting')) parts.push(`<span class="warn">${n('waiting')} need${n('waiting') === 1 ? 's' : ''} you</span>`);
+  if (n('working')) parts.push(`<span class="ok">${n('working')} working</span>`);
+  if (n('idle')) parts.push(`<span>${n('idle')} idle</span>`);
+  return `<button class="room-more" data-more="${esc(a.name)}" aria-expanded="${open}" aria-controls="${esc(bodyId)}">${icon('down')}<b>${open ? 'Show fewer' : 'Show all ' + mine.length}</b> <span class="n more-sum">· ${open ? `all ${mine.length} shown` : `${hidden.length} more: ${parts.join(', ')}`}</span></button>`;
+}
 function floorView() {
   if (!S.agents.length) return '<div class="empty">No machines are registered yet. Open the Machines tab and use Add machine.</div>';
   const list = visible(S.sessions);
@@ -349,8 +372,12 @@ function floorView() {
   }).filter((x) => !narrowed || x.list.length || (q && !S.working && !S.dirty && x.a.name.toLowerCase().includes(q)))
     .sort((x, y) => order[x.state] - order[y.state] || y.all.filter((s) => s.status === 'waiting').length - x.all.filter((s) => s.status === 'waiting').length || y.all.length - x.all.length || x.a.name.localeCompare(y.a.name));
   if (!rooms.length) return '<div class="empty">No desks match these filters.</div>';
-  return `<div class="rooms mode-${S.card}">${rooms.map(({ a, all, list: mine, state }) => {
+  const limit = roomLimit();
+  return `<div class="rooms mode-${S.card}">${rooms.map(({ a, all, list: found, state }) => {
     const n = (st) => all.filter((s) => s.status === st).length;
+    const mine = [...found].sort((x, y) => RANK[x.status] - RANK[y.status] || y.lastActivity - x.lastActivity || x.name.localeCompare(y.name));
+    const shown = S.open.has(a.name) ? mine : mine.slice(0, limit);
+    const bodyId = 'room-' + a.id;
     const badges = [];
     if (!a.online) badges.push(`<span class="muted">offline · last seen ${agoS(a.last_seen)}</span>`);
     else {
@@ -368,7 +395,7 @@ function floorView() {
 <span class="room-title">${Sprite.html(Sprite.machine(a), 'msprite')}<h2>${esc(a.name)}</h2><i class="dot ${a.online ? 'working' : ''}" title="${a.online ? 'online' : 'offline'}"></i></span>
 <span class="n muted room-sub">${esc(osLine(a))} · ${esc(accountText(a))} · ${esc(a.ip)}</span>
 <span class="badges n">${badges.join('')}</span></a>
-<div class="room-body">${state !== 'ok' ? vacant(state, a) : mine.length ? mine.map(card).join('') : '<div class="empty">No desks match these filters.</div>'}</div></section>`;
+<div class="room-body" id="${esc(bodyId)}">${state !== 'ok' ? vacant(state, a) : mine.length ? shown.map(card).join('') : '<div class="empty">No desks match these filters.</div>'}</div>${state === 'ok' ? roomMore(a, mine, limit, bodyId) : ''}</section>`;
   }).join('')}</div>`;
 }
 
@@ -867,6 +894,10 @@ function render() {
   patch($('#filters'), filtersHtml());
   const views = { floor: floorView, machine: machineView, ledger: ledgerView, tasks: tasksView, machines: machinesView, graveyard: graveView };
   keepSelects(() => patch($('#view'), S.loaded ? views[S.view]() : '<div class="empty">Loading…</div>'));
+  if (S.loaded && S.view === 'floor') {
+    const cols = measureCols();
+    if (cols !== S.cols[S.card]) { S.cols[S.card] = cols; patch($('#view'), floorView()); }
+  }
   patch($('#modal'), overlays());
   document.querySelectorAll('[data-add]').forEach((el) => {
     if (el === document.activeElement) return;
@@ -1055,6 +1086,15 @@ document.addEventListener('click', (e) => {
   }
   if ((el = hit('[data-repo]'))) { S.repo = el.dataset.repo; render(); return; }
   if ((el = hit('[data-filter]'))) { if (el.dataset.filter === 'dirty') S.dirty = !S.dirty; else S.working = !S.working; render(); return; }
+  if ((el = hit('[data-more]'))) {
+    const name = el.dataset.more;
+    const closing = S.open.has(name);
+    if (closing) S.open.delete(name); else S.open.add(name);
+    try { sessionStorage.setItem('hm_open', JSON.stringify([...S.open])); } catch (_) { S.note = null; }
+    render();
+    if (closing) { const room = el.closest('.room'); if (room && room.getBoundingClientRect().top < 0) room.scrollIntoView({ block: 'start' }); }
+    return;
+  }
   if ((el = hit('[data-group]'))) { S.group = !S.group; save('hm_group', S.group ? '1' : '0'); render(); return; }
   if ((el = hit('[data-cardmode]'))) { S.card = el.dataset.cardmode === 'a' ? 'a' : 'b'; save('hm_card', S.card); render(); return; }
   if ((el = hit('[data-tfilter]'))) { S.tfilter = el.dataset.tfilter; render(); return; }
@@ -1146,6 +1186,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-sel],tr[data-task]')) e.target.click();
 });
 document.addEventListener('visibilitychange', watch);
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (S.view === 'floor') render(); }, 150); });
 window.addEventListener('hashchange', route);
 document.addEventListener('DOMContentLoaded', () => {
   Sprite.mount();
