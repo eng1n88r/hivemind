@@ -8,9 +8,10 @@ const S = {
   sort: { key: 'cost', dir: -1 }, tfilter: '', raw: false, arm: null, note: null, menu: false, pickMenu: null, closing: null,
   toast: null, raising: null, copied: null, cancelArm: false, danger: false, add: blankAdd(), token: null,
   out: { id: null, chunks: [], seq: 0, ver: 0, loading: false, pending: [] }, full: null,
-  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1', cols: { a: 2, b: 2 }, open: new Set(),
+  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1', cols: { a: 2, b: 2 }, open: new Set(), details: false,
 };
 try { for (const name of JSON.parse(sessionStorage.getItem('hm_open') || '[]')) S.open.add(String(name)); } catch (_) { S.open.clear(); }
+try { S.details = sessionStorage.getItem('hm_details') === '1'; } catch (_) { S.details = false; }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
 const enc = encodeURIComponent;
@@ -488,29 +489,91 @@ ${s.lastPrompt ? `<hr><div class="muted">Last prompt</div><div class="prompt">${
 </section></div>`;
 }
 
-function strip(a, all) {
+const GIB = 1024 ** 3;
+const tone = (p, warnAt, badAt) => (p >= badAt ? 'bad' : p >= warnAt ? 'warn' : '');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const loadText = (st) => st.load.map((l) => l.toFixed(1)).join(' / ');
+function stripModel(a, all) {
   const st = a.stats || normStats({});
-  const fact = (k, v) => (v === '' || v == null ? '' : `<div class="fact"><small>${k}</small><b>${v}</b></div>`);
-  const chips = (list) => list.map((x) => `<span class="tagc">${esc(x)}</span>`).join('');
   const n = (x) => all.filter((s) => s.status === x).length;
+  const cpu = cpuPct(a.stats);
+  const mem = st.mem_total ? usedPct(st.mem_total, st.mem_free) : null;
+  const disks = st.disks.map((d) => ({ mount: d.mount, total: d.total, used: Math.max(0, d.total - d.free), pct: usedPct(d.total, d.free), root: d.mount === '/' || /^c:/i.test(d.mount), system: /^\/(boot|efi)|^\/snap|^\/System\/Volumes/.test(d.mount) || d.total < 2 * GIB }));
+  const real = disks.filter((d) => !d.system);
+  const fullest = [...real].sort((x, y) => y.pct - x.pct || y.root - x.root)[0] || null;
+  const mine = S.tasks.filter((t) => t.agent_name === a.name || (!t.agent_name && t.target_name === a.name));
+  const running = mine.filter((t) => t.status === 'running' || t.status === 'claimed').length;
+  const queued = mine.filter((t) => t.status === 'queued' || t.status === 'scheduled').length;
   const snap = S.desks[a.name];
-  return `<section class="strip${a.online ? '' : ' off'}">
-<div class="strip-id"><div class="strip-nav"><a class="back" href="#/floor">${icon('back')}All machines</a>${machinePick('Switch', 'left')}</div>
-<div class="strip-name">${Sprite.html(Sprite.machine(a), 'msprite big')}<div><h2>${esc(a.name)}</h2>
-<div class="${a.online ? 'st-working' : 'st-idle'} strip-state"><i class="dot ${a.online ? 'working' : ''}"></i>${a.online ? 'Online' : 'Offline'} <span class="muted n">${a.online ? (st.host_uptime ? 'up ' + span(st.host_uptime) : '') : 'last seen ' + agoS(a.last_seen)}</span></div></div></div>
-<div class="strip-ver">${verChip(a)}${isStale(a) ? `<span class="muted n">server publishes ${esc(S.info.version)}</span>` : ''}</div>
-${a.online && hasDesks(a) && all.length ? `<div class="badges left n"><span class="ok">${n('working')} working</span>${n('waiting') ? `<span class="warn">${n('waiting')} need${n('waiting') === 1 ? 's' : ''} you</span>` : ''}<span>${all.length} desks</span><span>${usd(all.reduce((x, s) => x + s.cost, 0))}</span></div>` : ''}</div>
-<div class="facts">
-${fact('OS', esc(osLine(a)) + ` <span class="muted n">${esc(a.os)}/${esc(a.arch)}</span>`)}
-${fact('Address', `<span class="n">${esc(a.ip)}</span> <span class="muted n">${esc(a.hostname)}</span>`)}
-${fact('Account', esc(a.account) + (a.accept_accounts.length ? ` <span class="warn n">accepts only ${esc(a.accept_accounts.join(', '))}</span>` : ' <span class="muted n">accepts any task</span>'))}
-${fact('Runners', chips(a.runners))}
-${fact('Tags', chips(a.tags) || '<span class="muted">none</span>')}
-${fact('Modules', a.modules.length ? chips(a.modules) + (a.online && snap && hasDesks(a) && !snap.herdr ? ' <span class="muted n">no herdr: close only</span>' : '') : '<span class="muted">none</span>')}
-${fact('Parallel tasks', `<span class="n">${a.max_parallel}</span>`)}
-${fact('Registered', `<span class="n">${agoS(a.registered_at)}</span>`)}
-</div>
-<div class="strip-health">${health(a.stats)}<div class="muted n small">${st.collected_at ? 'stats collected ' + agoS(st.collected_at) : ''}</div></div>
+  const alerts = [];
+  if (!a.online) alerts.push(['bad', `Offline. Last seen ${agoS(a.last_seen)}; the numbers shown are from then.`]);
+  if (a.online && n('waiting')) alerts.push(['warn', `${plural(n('waiting'), 'session needs', 'sessions need')} you: ${all.filter((s) => s.status === 'waiting').map((s) => s.name).join(', ')}`]);
+  for (const d of real) if (d.pct >= 85) alerts.push([d.pct >= 90 ? 'bad' : 'warn', `${d.mount} is ${d.pct}% full (${fmtBytes(d.used)} of ${fmtBytes(d.total)})`]);
+  if (a.online && mem !== null && mem >= 90) alerts.push(['bad', `Memory is ${mem}% used (${fmtBytes(st.mem_total - st.mem_free)} of ${fmtBytes(st.mem_total)})`]);
+  if (a.online && cpu !== null && cpu >= 90) alerts.push(['bad', `CPU load is ${cpu}% of ${st.num_cpu} cores`]);
+  if (isStale(a)) alerts.push(['warn', `Agent ${agentVersion(a)} is behind the server, which publishes ${S.info.version}`]);
+  if (a.online && !hasDesks(a)) alerts.push(['info', 'Desks module is off: Claude sessions on this machine are not reported']);
+  if (a.online && hasDesks(a) && snap && !snap.herdr) alerts.push(['info', 'herdr is not available: sessions can be closed but not sent commands']);
+  return { st, cpu, mem, disks, real, fullest, running, queued, alerts, waiting: n('waiting'), working: n('working'), cost: all.reduce((x, s) => x + s.cost, 0), count: all.length };
+}
+function stripBadges(a, m) {
+  if (!a.online) return '';
+  const out = [];
+  if (m.waiting) out.push(`<span class="warn">${plural(m.waiting, 'needs', 'need')} you</span>`);
+  if (m.working) out.push(`<span class="ok">${m.working} working</span>`);
+  if (hasDesks(a)) out.push(`<span>${plural(m.count, 'desk', 'desks')}</span>`);
+  if (m.count) out.push(`<span>${usd(m.cost)}</span>`);
+  if (m.running || m.queued) out.push(`<span class="info">${[m.running ? m.running + ' running' : '', m.queued ? m.queued + ' queued' : ''].filter(Boolean).join(' · ')} ${m.running + m.queued === 1 ? 'task' : 'tasks'}</span>`);
+  return out.join('');
+}
+function stripVitals(a, m) {
+  const d = m.fullest;
+  const row = (label, pct, caption, warnAt, badAt) => {
+    const cls = !a.online || pct === null ? 'stale' : tone(pct, warnAt, badAt);
+    return `<div class="vrow ${cls}"><span>${label}</span>${bar(pct || 0, cls === 'stale' ? 'stale' : level(pct || 0))}<b class="n">${pct === null ? '–' : pct + '%'}</b><small class="n muted clip">${esc(caption)}</small></div>`;
+  };
+  return `<div class="vitals" role="group" aria-label="Machine load">
+${row('CPU', m.cpu, m.cpu === null ? 'no load data' : `${m.st.num_cpu} cores · load ${m.st.load[0].toFixed(1)}`, 90, 90)}
+${row('Memory', m.mem, m.mem === null ? 'not reported' : `${fmtBytes(m.st.mem_total - m.st.mem_free)} of ${fmtBytes(m.st.mem_total)}`, 90, 90)}
+${row(d && m.real.length > 1 ? 'Fullest disk' : 'Disk', d ? d.pct : null, d ? `${d.mount} · ${fmtBytes(d.used)} of ${fmtBytes(d.total)}` : 'not reported', 85, 90)}</div>`;
+}
+function stripDetails(a, m) {
+  const guard = a.accept_accounts.length;
+  const chips = (list) => (list.length ? list.map((x) => `<span class="tagc">${esc(x)}</span>`).join('') : '<span class="muted">none</span>');
+  const rows = [
+    ['OS', `${esc(osLine(a))} <span class="muted n">${esc(a.os)}/${esc(a.arch)}</span>`],
+    ['Address', `<span class="n">${esc(a.ip)}</span>`],
+    ['Hostname', `<span class="n">${esc(a.hostname)}</span>`],
+    ['Account', `${esc(a.account)} <span class="${guard ? 'warn' : 'muted'} n">${guard ? 'guarded: only ' + esc(a.accept_accounts.join(', ')) + ' tasks' : 'runs any task'}</span>`],
+    ['Runners', chips(a.runners)],
+    ['Tags', chips(a.tags)],
+    ['Modules', chips(a.modules)],
+    ['Parallel tasks', `<span class="n">${a.max_parallel}</span>`],
+    ['Agent', `${verChip(a)}${isStale(a) ? ` <span class="muted n">server ${esc(S.info.version)}</span>` : ''}`],
+    ['Registered', `<span class="n">${agoS(a.registered_at)}</span>`],
+  ];
+  const line = (label, pct, text, cls, sys) => `<div class="drow${sys ? ' sys' : ''}"><span class="clip" title="${esc(label)}">${esc(label)}</span>${bar(pct, level(pct))}<span class="n muted">${esc(text)}</span><b class="n ${cls}">${pct}%</b></div>`;
+  const table = [
+    m.cpu === null ? '' : line('CPU', m.cpu, 'load ' + loadText(m.st), tone(m.cpu, 90, 90)),
+    m.mem === null ? '' : line('Memory', m.mem, `${fmtBytes(m.st.mem_total - m.st.mem_free)} / ${fmtBytes(m.st.mem_total)}`, tone(m.mem, 90, 90)),
+    ...m.disks.map((d) => line(d.mount, d.pct, `${fmtBytes(d.used)} / ${fmtBytes(d.total)}`, tone(d.pct, 85, 90), d.system)),
+  ].join('');
+  return `<div class="sx-details" id="sx-details"><div><h3>Configuration</h3><dl class="sx-dl">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
+<div><h3>Health, all mounts <span class="muted n">${m.st.collected_at ? 'collected ' + agoS(m.st.collected_at) : 'no stats yet'}</span></h3><div class="dtable">${table || '<span class="muted">This machine has not reported any stats.</span>'}</div></div></div>`;
+}
+function strip(a, all) {
+  const m = stripModel(a, all);
+  const badges = stripBadges(a, m);
+  return `<nav class="crumbs" aria-label="Machine navigation"><a class="back" href="#/floor">${icon('back')}All machines</a><span class="muted">/</span><b>${esc(a.name)}</b>${machinePick('Switch machine', 'left')}</nav>
+<section class="sx${a.online ? '' : ' off'}">
+<div class="sx-row"><div class="sx-id">${Sprite.html(Sprite.machine(a), 'msprite big')}<div class="min0"><h2>${esc(a.name)}</h2>
+<div class="${a.online ? 'st-working' : 'st-idle'} sx-state"><i class="dot ${a.online ? 'working' : ''}"></i>${a.online ? 'Online' : 'Offline'} <span class="muted n">${a.online ? (m.st.host_uptime ? 'up ' + span(m.st.host_uptime) : '') : 'last seen ' + agoS(a.last_seen)}</span></div>
+<div class="muted n clip">${esc(osLine(a))} · ${esc(a.ip)}</div></div></div>
+${badges ? `<div class="badges left n">${badges}</div>` : '<span></span>'}
+${stripVitals(a, m)}
+<button class="btn sm sx-more" data-details aria-expanded="${S.details}" aria-controls="sx-details">${icon('down')}${S.details ? 'Hide details' : 'Details'}</button></div>
+${m.alerts.length ? `<ul class="sx-alerts">${m.alerts.map(([lvl, text]) => `<li class="${lvl === 'info' ? 'muted' : lvl}"><i></i><span>${esc(text)}</span></li>`).join('')}</ul>` : ''}
+${S.details ? stripDetails(a, m) : '<div id="sx-details" hidden></div>'}
 </section>`;
 }
 
@@ -1086,6 +1149,12 @@ document.addEventListener('click', (e) => {
   }
   if ((el = hit('[data-repo]'))) { S.repo = el.dataset.repo; render(); return; }
   if ((el = hit('[data-filter]'))) { if (el.dataset.filter === 'dirty') S.dirty = !S.dirty; else S.working = !S.working; render(); return; }
+  if ((el = hit('[data-details]'))) {
+    S.details = !S.details;
+    try { sessionStorage.setItem('hm_details', S.details ? '1' : '0'); } catch (_) { S.note = null; }
+    render();
+    return;
+  }
   if ((el = hit('[data-more]'))) {
     const name = el.dataset.more;
     const closing = S.open.has(name);
