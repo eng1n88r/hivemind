@@ -740,7 +740,7 @@ function addDialog() {
 <div class="dlg-top"><h3 id="add-t">Add a machine to the hive</h3><button class="icon-btn" data-veil-close aria-label="Close" title="Close">${icon('x')}</button></div>
 <p class="muted">One command on the new machine installs the binary, the config, a service that survives reboots, and the Claude Code skill. Then it appears on the floor.</p>
 <div class="fgrid add">
-<label class="field full"><span>Machine</span><span class="sel"><select data-add="existing">${opt('', 'a new machine…')}${S.agents.map((a) => opt(a.name, a.name + (a.online ? '' : ' (offline)'))).join('')}</select></span><small class="muted">Pick one already in the hive to reinstall it. The installer rewrites its config from these fields, so they are filled in from what that machine reports.</small></label>
+<label class="field full"><span>Machine</span><span class="sel"><select data-add="existing">${opt('', 'a new machine…')}${S.agents.map((a) => opt(a.name, a.name + (a.online ? '' : ' (offline)'))).join('')}</select></span><small class="muted">Pick one already in the hive to reinstall it. The installer sets the name, account, guard, tags and modules from these fields, so they are filled in from what that machine reports. Other settings in its config are kept.</small></label>
 <label class="field"><span>Machine name</span><input data-add="name" placeholder="short hostname"></label>
 <label class="field"><span>Account label (optional)</span><input data-add="account" placeholder="personal"></label>
 <label class="field"><span>Tags (optional)</span><input data-add="tags" placeholder="linux,gpu"></label>

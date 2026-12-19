@@ -82,6 +82,30 @@ Optional query parameters: `tags=linux,gpu`, `account=work`, `accept=work` (see
 [Modules](#modules)). Manual service files are in
 [`deploy/`](deploy/).
 
+#### What the installer writes
+
+The installer runs unattended and can be run again at any time with the same
+result. It ends with a summary: binary and version, service, each tool with its
+path or "not found", modules, the names of the settings it kept, and whether
+the machine registered.
+
+| Step | Behaviour |
+| --- | --- |
+| Find tools | Looks for `claude`, `herdr` and `git` on `PATH`, then in the per-user and package-manager directories below. A tool that is missing is reported, not an error |
+| Tool paths | Writes `HIVEMIND_CLAUDE_BIN` and `HIVEMIND_HERDR_BIN` when found, and the directories of all found tools to `HIVEMIND_PATH` (also put on the systemd unit's and launchd job's `PATH`) |
+| Existing tool path | A `HIVEMIND_CLAUDE_BIN` or `HIVEMIND_HERDR_BIN` already in the config is kept while it still points at an executable; otherwise it is replaced by what was found, or removed |
+| Settings from the URL | `HIVEMIND_URL`, `HIVEMIND_TOKEN`, `HIVEMIND_AGENT_NAME`, `HIVEMIND_ACCOUNT`, `HIVEMIND_TAGS`, `HIVEMIND_ACCEPT_ACCOUNTS`, `HIVEMIND_MODULES` are written from the install command every time; one that the command leaves out is removed |
+| Dotfiles repo | `HIVEMIND_DOTFILES_REPO` is the server's `DOTFILES_REPO` when it has one; otherwise the existing line is kept |
+| Everything else | Every other line already in the config (`HIVEMIND_WORKDIR`, `HIVEMIND_MAX_PARALLEL`, `HIVEMIND_IP`, …, comments, other variables) is kept unchanged, in its original order, after the lines above |
+
+| Platform | Directories searched after `PATH`, in order |
+| --- | --- |
+| macOS, Linux | `~/.local/bin`, `~/bin`, `~/.cargo/bin`, `~/.npm-global/bin`, `~/.claude/local`, `~/.nix-profile/bin`, the npm global prefix's `bin` (when `npm` exists), `/opt/homebrew/bin`, `/usr/local/bin`, `/snap/bin`, then the directories already in `HIVEMIND_PATH` |
+| Windows | `%USERPROFILE%\.local\bin`, `%USERPROFILE%\.cargo\bin`, `%APPDATA%\npm`, `%USERPROFILE%\scoop\shims`, `%LOCALAPPDATA%\Microsoft\WinGet\Links`, `%LOCALAPPDATA%\Programs\Git\cmd`, `%ProgramFiles%\Git\cmd`, each folder in `%LOCALAPPDATA%\Programs` (and its `bin` and `cmd`), the npm global prefix (when `npm` exists), then the directories already in `HIVEMIND_PATH` |
+
+On macOS and Linux a tool found at a path containing spaces or shell
+metacharacters is reported but not written; set the variable by hand.
+
 ### 3. CLI
 
 The installer configures worker machines automatically. On any other machine,
@@ -460,13 +484,14 @@ All configuration is through environment variables.
 | `HIVEMIND_RUNNERS` | auto | Override advertised runners (claude is auto-detected) |
 | `HIVEMIND_WORKDIR` | `$HOME` | Default workdir for tasks that don't set one |
 | `HIVEMIND_MAX_PARALLEL` | `1` | Concurrent tasks on this machine |
-| `HIVEMIND_CLAUDE_BIN` | `claude` on PATH | Claude CLI location |
+| `HIVEMIND_CLAUDE_BIN` | `claude` on PATH | Claude CLI location. The installer writes it when it finds `claude` |
 | `HIVEMIND_CLAUDE_CONFIG_DIR` | — | Credentials dir; only for two logins on one machine |
 | `HIVEMIND_ALLOW_DANGEROUS` | `0` | Set `1` to allow `bypassPermissions` tasks |
 | `HIVEMIND_AUTOUPDATE` | `1` | Set `0` to pin this machine to its current binary |
 | `HIVEMIND_IP` | observed | The address others should use, when that is not where this machine's packets leave from |
 | `HIVEMIND_MODULES` | — | Comma-separated modules to enable on this machine, e.g. `desks` (see [Modules](#modules)) |
-| `HIVEMIND_HERDR_BIN` | `herdr` | Path of the `herdr` terminal multiplexer CLI used by the `desks` module |
+| `HIVEMIND_HERDR_BIN` | `herdr` | Path of the `herdr` terminal multiplexer CLI used by the `desks` module. The installer writes it when it finds `herdr` |
+| `HIVEMIND_PATH` | — | Directories the agent appends to its `PATH` at start (`:`-separated; `;` on Windows). The installer writes the directories of the tools it found, so tools called by name, such as `git`, are found from a service |
 
 The agent reads these from the environment, falling back to
 `~/.config/hivemind/config` for anything unset — the same file the CLI uses, so
@@ -608,8 +633,9 @@ dashboard. The server stores and forwards both without reading them.
 
 `herdr` types the command into the session's terminal, so the agent needs no
 access to the session itself. A service started by systemd, launchd, or a
-scheduled task has a short `PATH`: set `HIVEMIND_HERDR_BIN` to the full path if
-`herdr` is installed under the user's home directory.
+scheduled task has a short `PATH`: the installer finds `herdr` and writes its
+full path to `HIVEMIND_HERDR_BIN`; set it by hand if `herdr` is installed
+somewhere the installer does not look.
 
 | Behaviour | Detail |
 | --- | --- |
@@ -778,8 +804,10 @@ The agent then restarts itself through the path above. If the installer fails,
 nothing is stopped and the machine keeps the install it had.
 
 Identity comes from the agent's own config, so a reinstall cannot quietly
-redefine the machine — the installer rewrites `~/.config/hivemind/config` from
-the URL's query parameters, and anything missing from them is dropped.
+redefine the machine — the installer sets the name, account, account guard,
+tags and modules from the URL's query parameters, and any of those missing from
+the URL is dropped. Every other setting in `~/.config/hivemind/config` is kept
+(see [What the installer writes](#what-the-installer-writes)).
 
 For a machine `reinstall` cannot drive itself — one still on a build without
 self-update, or one whose binary needs a sudo password, since nothing can

@@ -98,7 +98,9 @@ say so rather than retrying.
 `hivemind reinstall <machine>` re-runs the installer there and restarts —
 needed when the service definition, launcher, or skill changed, not just the
 binary. It keeps the machine's identity; re-running the raw install command by
-hand does not, and can drop tags and account guards.
+hand does not, and can drop tags and account guards. Either way the installer
+looks for `claude`, `herdr` and `git` again and keeps every other setting in
+the machine's config (workdir, parallelism, tool paths that still exist).
 
 When a machine reports it cannot replace its own binary, its `/usr/local/bin`
 needs root. `hivemind update` in a **terminal on that machine** prompts for the
@@ -109,8 +111,9 @@ declines instead of prompting. Say what they need to run and where.
 `hivemind reinstall -print <machine>` prints that machine's install command
 with its name, tags and account already filled in — for boxes that cannot
 reinstall themselves (an old build, or sudo needing a password). Never hand a
-machine an install command with blank fields: the installer rewrites its config
-from them and would drop its tags and account guard.
+machine an install command with blank fields: the installer sets the name,
+account, account guard, tags and modules from them and would drop its tags and
+account guard.
 
 `hivemind restart <machine>` bounces a machine's daemon (`-a` for all online,
 `-f` to skip waiting for tasks in flight). It re-executes the agent, so it
@@ -198,7 +201,11 @@ curl -fsSL "$HIVEMIND_URL/install.sh?token=$HIVEMIND_TOKEN&name=<unique-name>&ta
 # optional params: account=work, accept=work (guard this machine), modules=desks (enable modules)
 ```
 
-Re-running the installer is safe (it replaces the existing install). On
+The installer finds `claude`, `herdr` and `git` on the machine (PATH, then the
+usual per-user and package-manager directories) and writes their locations to
+the config, so the service finds them despite its short PATH; its summary says
+what was found. Re-running the installer is safe (it replaces the existing
+install and keeps settings it does not manage). On
 windows, an **administrator** PowerShell gets a boot-time service (runs before
 login); a normal one gets an at-logon service.
 

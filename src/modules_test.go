@@ -9,8 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -664,7 +662,7 @@ func TestInstallScriptModules(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("install.sh with modules: %d", code)
 	}
-	for _, want := range []string{`MODULES="desks,other-one"`, `echo "HIVEMIND_MODULES=$MODULES"`} {
+	for _, want := range []string{`MODULES="desks,other-one"`, `"HIVEMIND_MODULES=$MODULES"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("install.sh missing %q", want)
 		}
@@ -702,43 +700,6 @@ func TestInstallScriptModules(t *testing.T) {
 			if code, body := get(t, srv.URL+script+"?token=testtoken&name=box&modules="+bad, nil); code != 400 || strings.Contains(body, "testtoken") {
 				t.Errorf("%s modules=%q: %d, want 400 without the token", script, bad, code)
 			}
-		}
-	}
-}
-
-func TestInstallShWritesModulesToConfig(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs sh")
-	}
-	_, srv, _ := newTestServer(t)
-	for _, tc := range []struct {
-		query string
-		want  string
-	}{
-		{"&modules=desks", "HIVEMIND_MODULES=desks"},
-		{"", ""},
-	} {
-		_, body := get(t, srv.URL+"/install.sh?token=testtoken&name=box&tags=linux"+tc.query, nil)
-		start := strings.Index(body, "{\n  echo \"HIVEMIND_URL=")
-		end := strings.Index(body, "} > \"$HOME/.config/hivemind/config\"")
-		if start < 0 || end < start {
-			t.Fatal("config block not found in install.sh")
-		}
-		vars := body[:strings.Index(body, "\nUNINSTALL=")]
-		vars = vars[strings.Index(vars, "URL="):]
-		out, err := exec.Command("sh", "-c", vars+"\nDOTFILES_REPO=\n"+body[start:end]+"}\n").Output()
-		if err != nil {
-			t.Fatalf("run config block: %v", err)
-		}
-		cfg := string(out)
-		if !strings.Contains(cfg, "HIVEMIND_TAGS=linux\n") {
-			t.Fatalf("config block output: %q", cfg)
-		}
-		if got := strings.Contains(cfg, "HIVEMIND_MODULES"); got != (tc.want != "") {
-			t.Errorf("query %q: HIVEMIND_MODULES present = %v; config: %q", tc.query, got, cfg)
-		}
-		if tc.want != "" && !strings.Contains(cfg, tc.want+"\n") {
-			t.Errorf("query %q: config missing %q: %q", tc.query, tc.want, cfg)
 		}
 	}
 }

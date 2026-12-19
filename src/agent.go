@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -45,6 +46,7 @@ type AgentConfig struct {
 	AdvertiseIP string
 	Modules     []string
 	HerdrBin    string
+	ExtraPath   string
 }
 
 // loadAgentConfig reads the environment, falling back to the installer's
@@ -89,6 +91,7 @@ func loadAgentConfig() AgentConfig {
 		AdvertiseIP:    env("HIVEMIND_IP", ""),
 		Modules:        splitCSV(env("HIVEMIND_MODULES", "")),
 		HerdrBin:       env("HIVEMIND_HERDR_BIN", "herdr"),
+		ExtraPath:      env("HIVEMIND_PATH", ""),
 	}
 }
 
@@ -131,6 +134,36 @@ func localIP() string {
 		}
 	}
 	return ""
+}
+
+// extendPath appends the directories in extra that exist and are not already
+// in path. A service starts with a short PATH; this is how it finds tools the
+// installer located elsewhere.
+func extendPath(path, extra string) (string, bool) {
+	have := map[string]bool{}
+	for _, d := range filepath.SplitList(path) {
+		have[filepath.Clean(d)] = true
+	}
+	changed := false
+	for _, d := range filepath.SplitList(extra) {
+		if d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		d = filepath.Clean(d)
+		if have[d] {
+			continue
+		}
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			continue
+		}
+		have[d] = true
+		if path != "" {
+			path += string(os.PathListSeparator)
+		}
+		path += d
+		changed = true
+	}
+	return path, changed
 }
 
 func splitCSV(raw string) []string {
@@ -209,6 +242,9 @@ func runAgent(args []string) {
 	}
 	if cfg.MaxParallel < 1 {
 		cfg.MaxParallel = 1
+	}
+	if path, changed := extendPath(os.Getenv("PATH"), cfg.ExtraPath); changed {
+		_ = os.Setenv("PATH", path)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
