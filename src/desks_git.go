@@ -33,7 +33,7 @@ type deskCommit struct {
 type deskLastCommit struct {
 	Hash    string `json:"hash"`
 	Subject string `json:"subject"`
-	When    string `json:"when"`
+	At      int64  `json:"at"`
 }
 
 type deskGit struct {
@@ -192,14 +192,16 @@ func deskLoadGit(ctx context.Context, cwd string) *deskGit {
 	if m := deskDeletions.FindStringSubmatch(shortstat); m != nil {
 		g.del, _ = strconv.Atoi(m[1])
 	}
-	last, _ := deskGitRun(ctx, root, safe, "log", "--no-show-signature", "-1", "--format=%h%x09%s%x09%cr")
+	last, _ := deskGitRun(ctx, root, safe, "log", "--no-show-signature", "-1", "--format=%h%x09%s%x09%ct")
 	if last = strings.TrimSpace(last); last != "" {
 		lc := &deskLastCommit{Hash: last}
 		if i := strings.IndexByte(last, '\t'); i >= 0 {
 			lc.Hash = last[:i]
 			lc.Subject = last[i+1:]
 			if j := strings.LastIndexByte(lc.Subject, '\t'); j >= 0 {
-				lc.When = lc.Subject[j+1:]
+				if secs, err := strconv.ParseInt(lc.Subject[j+1:], 10, 64); err == nil {
+					lc.At = secs * 1000
+				}
 				lc.Subject = lc.Subject[:j]
 			}
 		}

@@ -345,7 +345,7 @@ func TestDesksSnapshotDeterministic(t *testing.T) {
 	if !r.IsRepo || r.Key != repo || r.Branch != "main" || r.Dirty != 2 || r.Untracked != 1 || r.Staged != 0 || r.Add != 2 || len(r.Sessions) != 1 {
 		t.Fatalf("repo = %+v", r)
 	}
-	if r.LastCommit == nil || r.LastCommit.Subject != "first commit" || r.LastCommit.When == "" || len(r.Files) != 2 {
+	if r.LastCommit == nil || r.LastCommit.Subject != "first commit" || r.LastCommit.At <= 0 || len(r.Files) != 2 {
 		t.Fatalf("repo = %+v lastCommit = %+v", r, r.LastCommit)
 	}
 	if r.Files[0].St != "M" || r.Files[0].Path != "a.go" || r.Files[1].St != "?" || r.Files[1].Path != "new file.txt" {
