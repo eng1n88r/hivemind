@@ -663,3 +663,23 @@ func TestObservedIPUsedWhenNoneDeclared(t *testing.T) {
 		t.Errorf("advertise_ip = %q, want empty", ag.AdvertiseIP)
 	}
 }
+
+func TestAsideNameSkipsABinaryThatCouldNotBeRemoved(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "hivemind.exe")
+	if got := asideName(dst); got != dst+".old" {
+		t.Fatalf("first aside name = %q", got)
+	}
+	for _, n := range []string{".old", ".old1"} {
+		if err := os.WriteFile(dst+n, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := asideName(dst); got != dst+".old2" {
+		t.Fatalf("aside name with two leftovers = %q, want .old2", got)
+	}
+	removeOldBinaries(dst)
+	if got := asideName(dst); got != dst+".old" {
+		t.Fatalf("after cleanup aside name = %q", got)
+	}
+}

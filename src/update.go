@@ -172,8 +172,8 @@ func smokeTest(ctx context.Context, path string) (string, error) {
 // aside and cleaned up by the next start (see cleanupOldBinary).
 func swapBinary(staged, dst string, allowPrompt bool) error {
 	if runtime.GOOS == "windows" {
-		old := dst + ".old"
-		_ = os.Remove(old)
+		removeOldBinaries(dst)
+		old := asideName(dst)
 		if err := os.Rename(dst, old); err != nil {
 			return fmt.Errorf("move running binary aside: %w", err)
 		}
@@ -270,7 +270,29 @@ func cleanupOldBinary() {
 		return
 	}
 	if exe, err := selfPath(); err == nil {
-		_ = os.Remove(exe + ".old")
+		removeOldBinaries(exe)
+	}
+}
+
+func asideName(dst string) string {
+	for i := 0; ; i++ {
+		name := dst + ".old"
+		if i > 0 {
+			name = fmt.Sprintf("%s.old%d", dst, i)
+		}
+		if _, err := os.Lstat(name); os.IsNotExist(err) {
+			return name
+		}
+	}
+}
+
+func removeOldBinaries(dst string) {
+	matches, err := filepath.Glob(dst + ".old*")
+	if err != nil {
+		return
+	}
+	for _, m := range matches {
+		_ = os.Remove(m)
 	}
 }
 
