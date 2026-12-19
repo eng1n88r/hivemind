@@ -1,0 +1,29 @@
+services:
+  hivemind:
+    build: .
+    image: hivemind
+    container_name: hivemind
+    ports:
+      # Bound to localhost by default — reach it through your reverse proxy.
+      # Set BIND_ADDR=0.0.0.0 in .env for direct LAN access (the usual mode:
+      # agents on other machines must reach this port).
+      - "${BIND_ADDR:-127.0.0.1}:7833:7833"
+    environment:
+      # Set your real token in a local .env file (HIVEMIND_TOKEN=...), which is
+      # git-ignored. No fallback on purpose: compose fails fast if .env is
+      # missing rather than starting with a guessable secret.
+      HIVEMIND_TOKEN: "${HIVEMIND_TOKEN:?HIVEMIND_TOKEN must be set in .env}"
+      MAX_TASK_AGE_DAYS: "${MAX_TASK_AGE_DAYS:-30}"
+      MAX_OUTPUT_MB: "${MAX_OUTPUT_MB:-10}"
+    volumes:
+      - hivemind-data:/data
+      # The server reports its own host stats to the dashboard, but inside a
+      # container it only sees container filesystems. Bind-mount host drives
+      # read-only to make them show up on the Server health panel:
+      # - /mnt/data:/mnt/data:ro
+    # And show the host's name instead of the container id:
+    # hostname: my-server
+    restart: unless-stopped
+
+volumes:
+  hivemind-data:

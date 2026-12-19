@@ -1,0 +1,44 @@
+# hivemind worker daemon for linux machines (servers, raspberry pis).
+#
+#   sudo cp bin/hivemind-linux-arm64 /usr/local/bin/hivemind   # (or -amd64)
+#   sudo cp deploy/hivemind-agent.service /etc/systemd/system/
+#   # edit User, HIVEMIND_URL, HIVEMIND_TOKEN, name/tags below, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now hivemind-agent
+#
+# Runs as your normal user (NOT root, NOT a system user): the agent spawns
+# `claude`, which needs your login's claude install and credentials.
+
+[Unit]
+Description=hivemind worker agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=you
+ExecStart=/usr/local/bin/hivemind agent
+# One source of truth: the same file the CLI reads and `hivemind config pull`
+# uses for the machine's role tag. Edit it, then `hivemind restart <name>` --
+# the agent exits and systemd starts it again with the file re-read.
+# (Inline Environment= lines would win over the file and go stale.)
+EnvironmentFile=/home/you/.config/hivemind/config
+# Or, if you prefer them inline (the file, if present, overrides these):
+#Environment=HIVEMIND_URL=http://hivemind-host:7833
+#Environment=HIVEMIND_TOKEN=change-me
+#Environment=HIVEMIND_AGENT_NAME=rpi4
+#Environment=HIVEMIND_ACCOUNT=work
+#Environment=HIVEMIND_ACCEPT_ACCOUNTS=work
+#Environment=HIVEMIND_TAGS=linux,arm,pi
+#Environment=HIVEMIND_WORKDIR=/home/you/work
+#Environment=HIVEMIND_MAX_PARALLEL=1
+#Environment=HIVEMIND_CLAUDE_BIN=/home/you/.local/bin/claude
+#Environment=HIVEMIND_CLAUDE_CONFIG_DIR=/home/you/.claude-work
+#Environment=HIVEMIND_ALLOW_DANGEROUS=0
+#Environment=HIVEMIND_MODULES=desks
+#Environment=HIVEMIND_HERDR_BIN=/home/you/.local/bin/herdr
+# Pin this machine to its current binary (default 1 = follow the server's build):
+#Environment=HIVEMIND_AUTOUPDATE=0
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

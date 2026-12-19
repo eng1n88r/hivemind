@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- hivemind worker daemon for macOS (launchd, per-user).
+
+  cp bin/hivemind-darwin-arm64 /usr/local/bin/hivemind
+  cp deploy/com.hivemind.agent.plist ~/Library/LaunchAgents/
+  # edit HIVEMIND_URL / HIVEMIND_TOKEN / name below, then:
+  launchctl load -w ~/Library/LaunchAgents/com.hivemind.agent.plist
+
+  To stop: launchctl unload ~/Library/LaunchAgents/com.hivemind.agent.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.hivemind.agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/hivemind</string>
+    <string>agent</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HIVEMIND_URL</key>
+    <string>http://hivemind-host:7833</string>
+    <key>HIVEMIND_TOKEN</key>
+    <string>change-me</string>
+    <!-- Optional:
+    <key>HIVEMIND_AGENT_NAME</key><string>macbook-pro</string>
+    <key>HIVEMIND_ACCOUNT</key><string>personal</string>
+    <key>HIVEMIND_TAGS</key><string>mac,arm</string>
+    <key>HIVEMIND_CLAUDE_CONFIG_DIR</key><string>/Users/you/.claude-work</string>
+    <key>HIVEMIND_MODULES</key><string>desks</string>
+    <key>HIVEMIND_HERDR_BIN</key><string>/opt/homebrew/bin/herdr</string>
+    HIVEMIND_AUTOUPDATE=0 pins this machine to its current binary:
+    <key>HIVEMIND_AUTOUPDATE</key><string>0</string>
+    -->
+    <!-- launchd jobs get a minimal PATH; include your claude install dir. -->
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/hivemind-agent.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/hivemind-agent.log</string>
+</dict>
+</plist>

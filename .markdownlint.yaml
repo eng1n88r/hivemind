@@ -1,0 +1,3 @@
+# markdownlint config: prose wraps freely, README opens with a banner image
+MD013: false
+MD041: false

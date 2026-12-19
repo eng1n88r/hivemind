@@ -1,0 +1,25 @@
+Third-party assets bundled in this directory
+============================================
+
+Inter (fonts/inter-latin-var.woff2, latin subset, variable weight 400-700)
+  Copyright 2016 The Inter Project Authors
+  https://github.com/rsms/inter
+  Licensed under the SIL Open Font License 1.1 — https://openfontlicense.org
+
+Pixelify Sans (fonts/pixelify-sans-latin-var.woff2, latin subset, variable weight 500-700)
+  Copyright 2021 The Pixelify Sans Project Authors
+  https://github.com/eifetx/Pixelify-Sans
+  Licensed under the SIL Open Font License 1.1 — https://openfontlicense.org
+
+JetBrains Mono (fonts/jetbrains-mono-latin-var.woff2, latin subset, variable weight 400-600)
+  Copyright 2020 The JetBrains Mono Project Authors
+  https://github.com/JetBrains/JetBrainsMono
+  Licensed under the SIL Open Font License 1.1 — https://openfontlicense.org
+
+Lucide icons (SVG paths inlined in ../app.js and ../index.html)
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  https://github.com/lucide-icons/lucide
+  Licensed under the ISC License — https://github.com/lucide-icons/lucide/blob/main/LICENSE
+
+The rest of the frontend (*.css, *.js, *.html, logo.svg, favicon.svg) is original to hivemind.

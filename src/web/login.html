@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hivemind: sign in</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/vendor/fonts.css">
+<link rel="stylesheet" href="/static/hive.css">
+<script src="/static/theme.js"></script>
+<script src="/static/sprites.js" defer></script>
+<script src="/static/desk.js" defer></script>
+<script src="/static/login.js" defer></script>
+</head>
+<body class="login">
+<main class="login-card">
+  <div id="login-desk" class="login-desk"></div>
+  <h1><span class="mark" data-sprite="bee"></span>hivemind</h1>
+  <p class="muted">LAN command center. Sign in with the hive token.</p>
+  <form id="login-form" class="login-form">
+    <label class="field"><span>Hive token</span><input id="token" name="token" type="password" autocomplete="current-password" autofocus></label>
+    <button type="submit" class="btn primary">Enter</button>
+    <div class="bad login-error" id="error" role="alert"></div>
+  </form>
+  <p class="muted n small">One shared token for every machine on the LAN. Plain HTTP: keep it behind your network or a VPN.</p>
+</main>
+</body>
+</html>

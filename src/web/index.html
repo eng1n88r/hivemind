@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hivemind</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/vendor/fonts.css">
+<link rel="stylesheet" href="/static/hive.css">
+<script src="/static/theme.js"></script>
+<script src="/static/sprites.js" defer></script>
+<script src="/static/desk.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="head">
+<header class="top">
+  <h1><a href="#/floor"><span class="mark" data-sprite="bee"></span>hivemind</a></h1>
+  <div id="chips" class="chips"></div>
+  <div class="session">
+    <span id="sync" class="sync live" role="status"><i></i><span id="sync-label">Live</span></span>
+    <button id="theme" class="icon-btn" aria-label="Switch theme"></button>
+    <button id="logout" class="icon-btn" aria-label="Sign out" title="Sign out"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg></button>
+  </div>
+</header>
+<nav class="bar">
+  <div class="tabs" role="tablist" aria-label="View">
+    <a role="tab" data-tab="floor" href="#/floor"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span>Floor</span></a>
+    <a role="tab" data-tab="ledger" href="#/ledger"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg><span>Ledger</span></a>
+    <a role="tab" data-tab="tasks" href="#/tasks"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg><span>Tasks</span><small id="tasksN"></small></a>
+    <a role="tab" data-tab="machines" href="#/machines"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg><span>Machines</span><small id="machinesN"></small></a>
+    <a role="tab" data-tab="graveyard" href="#/graveyard" class="ghost-tab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg><span>Graveyard</span><small id="graveN"></small></a>
+  </div>
+  <label class="find"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="search" id="q" aria-label="Find" placeholder="Find"><kbd>/</kbd></label>
+  <span class="grow"></span>
+  <div id="filters" class="filters"></div>
+</nav>
+</div>
+<main id="view"></main>
+<div id="modal"></div>
+<footer id="foot" class="foot"></footer>
+</body>
+</html>

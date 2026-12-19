@@ -1,0 +1,32 @@
+# hivemind command-center server (bare-binary alternative to docker compose).
+#
+#   sudo cp bin/hivemind-linux-amd64 /usr/local/bin/hivemind
+#   sudo cp deploy/hivemind-server.service /etc/systemd/system/
+#   sudo mkdir -p /var/lib/hivemind && sudo chown $USER /var/lib/hivemind
+#   # uncomment HIVEMIND_TOKEN below and set a real secret (openssl rand -base64 24),
+#   # edit User, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now hivemind-server
+
+[Unit]
+Description=hivemind command center
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hivemind
+ExecStart=/usr/local/bin/hivemind serve
+Environment=PORT=7833
+Environment=DATA_DIR=/var/lib/hivemind
+#Environment=HIVEMIND_TOKEN=<long random secret>
+#Environment=BIND_ADDR=127.0.0.1
+#Environment=TRUSTED_PROXIES=192.0.2.2
+#Environment=ALLOWED_HOSTS=hive.example.com,hivemind-host
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=/var/lib/hivemind
+
+[Install]
+WantedBy=multi-user.target
