@@ -299,6 +299,31 @@ func deskPaneFor(reg *deskReg, title string, panes []deskPane) *deskPane {
 	return deskPaneByTitle(title, reg.Cwd, panes)
 }
 
+func deskPaneAmong(reg *deskReg, title string, panes []deskPane, regs []deskReg) *deskPane {
+	if p := deskPaneFor(reg, title, panes); p != nil {
+		return p
+	}
+	sessions := 0
+	for i := range regs {
+		if regs[i].Cwd == reg.Cwd {
+			sessions++
+		}
+	}
+	if sessions != 1 {
+		return nil
+	}
+	var found *deskPane
+	for i := range panes {
+		if panes[i].session == "" && panes[i].cwd == reg.Cwd {
+			if found != nil {
+				return nil
+			}
+			found = &panes[i]
+		}
+	}
+	return found
+}
+
 func deskPaneByTitle(title, cwd string, panes []deskPane) *deskPane {
 	if title == "" {
 		return nil

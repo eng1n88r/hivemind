@@ -707,7 +707,7 @@ func (m *desksModule) Snapshot(ctx context.Context) (json.RawMessage, error) {
 		r := &regs[i]
 		b := builds[i]
 		g := gits[r.Cwd]
-		s := m.finish(r, b.file, b.st, b.usage, b.subFiles, g, deskPaneFor(r, b.st.title, panes))
+		s := m.finish(r, b.file, b.st, b.usage, b.subFiles, g, deskPaneAmong(r, b.st.title, panes, regs))
 		snap.Sessions = append(snap.Sessions, s)
 		at, ok := repoAt[s.RepoKey]
 		if !ok {
@@ -790,7 +790,7 @@ func (m *desksModule) Action(ctx context.Context, req json.RawMessage) ModuleRes
 	if deskStatus(reg.Status, false) != "idle" {
 		return deskFail("Session is busy; wait until it is idle")
 	}
-	pane := deskPaneFor(reg, m.titleOf(reg), m.freshPanes(ctx))
+	pane := deskPaneAmong(reg, m.titleOf(reg), m.freshPanes(ctx), m.readRegistry())
 	if pane == nil {
 		return deskFail("No herdr pane found for this session")
 	}

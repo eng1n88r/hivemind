@@ -1218,3 +1218,28 @@ func TestDesksFindsHerdrUnderTheHomeDirectory(t *testing.T) {
 		t.Fatal("a path that does not exist must not fall back to the home directory")
 	}
 }
+
+func TestDesksPaneByDirectoryWhenItIsTheOnlyCandidate(t *testing.T) {
+	panes := []deskPane{
+		{agent: "claude", title: "Claude Code", cwd: "/work/a", paneID: "1"},
+		{agent: "claude", title: "Claude Code", cwd: "/work/b", paneID: "2"},
+		{agent: "claude", title: "Claude Code", cwd: "/work/b", paneID: "3"},
+		{agent: "claude", title: "Claude Code", cwd: "/work/c", paneID: "4", session: deskTestSID2},
+	}
+	a := deskReg{SessionID: deskTestSID, Name: "host-golden-name", Cwd: "/work/a"}
+	if p := deskPaneAmong(&a, "", panes, []deskReg{a}); p == nil || p.paneID != "1" {
+		t.Fatalf("one session and one pane in a directory should match, got %+v", p)
+	}
+	other := deskReg{SessionID: deskTestSID2, Name: "second", Cwd: "/work/a"}
+	if p := deskPaneAmong(&a, "", panes, []deskReg{a, other}); p != nil {
+		t.Fatalf("two sessions in the directory must not match by directory, got %+v", p)
+	}
+	b := deskReg{SessionID: deskTestSID, Name: "b", Cwd: "/work/b"}
+	if p := deskPaneAmong(&b, "", panes, []deskReg{b}); p != nil {
+		t.Fatalf("two panes in the directory must not match, got %+v", p)
+	}
+	c := deskReg{SessionID: deskTestSID, Name: "c", Cwd: "/work/c"}
+	if p := deskPaneAmong(&c, "", panes, []deskReg{c}); p != nil {
+		t.Fatalf("a pane that names another session must not match, got %+v", p)
+	}
+}
