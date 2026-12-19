@@ -130,3 +130,49 @@ too — it documents the CLI for Claude sessions on every machine.
   spins httptest + real store and drives it through the same `Client` the
   daemon uses. Runner tests use a fake `claude` shell script via
   `HIVEMIND_CLAUDE_BIN` — never a real Claude call in tests.
+
+## Publishing
+
+Work happens in the private repository (`origin`). The public repository
+(`public`) receives the same changes as separate commits, without the private
+history.
+
+| Rule | Detail |
+|---|---|
+| When | After every push to `main` on `origin` |
+| What | Every fix and every change, one public commit per change |
+| Never published | Anything custom, machine-specific or private to the owner's environment: real host names, addresses, user names, home paths, tokens, account details, screenshots or logs with real data |
+| Where private material goes | Outside the tracked tree. A tracked file must be safe to publish |
+| Direction | `origin` to `public` only. Never push a branch from `origin` to `public`, and never pull `public` into `origin` |
+| Deploys | Servers pull from `origin` |
+
+Steps:
+
+1. Run `make ci`. Stop on any failure.
+2. Scan the tree for private material. Stop on any hit and fix it on `origin` first.
+
+   ```sh
+   git grep -n -i -E '192\.168\.|/Users/[a-z]|/home/[a-z]|C:\\Users\\[a-z]' -- . ':!go.sum' \
+     | grep -v -E '/(you|u)([/\\. ]|$)'
+   ```
+
+   Also check new images and example values by eye, and search for the
+   owner's own host, user and domain names.
+3. Read each commit message that will be published. Rewrite any that names a
+   real machine, person, address or incident.
+4. Publish each new commit on `main` as its own commit on `public`:
+
+   ```sh
+   git fetch origin && git fetch public
+   base=$(git rev-parse 'public/main^{tree}')
+   last=$(git rev-list --first-parent origin/main | while read -r c; do
+     [ "$(git rev-parse "$c^{tree}")" = "$base" ] && echo "$c" && break; done)
+   test -n "$last" || { echo "no published commit found on origin/main" >&2; exit 1; }
+   parent=$(git rev-parse public/main)
+   for c in $(git rev-list --reverse --first-parent "$last..origin/main"); do
+     parent=$(git log -1 --format=%B "$c" | git commit-tree -S "$c^{tree}" -p "$parent")
+   done
+   git push public "${parent}:refs/heads/main"
+   ```
+
+5. Confirm `git diff origin/main public/main` is empty.
