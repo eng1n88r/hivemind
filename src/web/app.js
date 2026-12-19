@@ -8,10 +8,10 @@ const S = {
   sort: { key: 'cost', dir: -1 }, tfilter: '', raw: false, arm: null, note: null, menu: false, pickMenu: null, closing: null,
   toast: null, raising: null, copied: null, cancelArm: false, danger: false, add: blankAdd(), token: null,
   out: { id: null, chunks: [], seq: 0, ver: 0, loading: false, pending: [] }, full: null,
-  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1', cols: { a: 2, b: 2 }, open: new Set(), details: false,
+  card: load('hm_card') === 'a' ? 'a' : 'b', group: load('hm_group') === '1', cols: { a: 2, b: 2 }, open: new Set(), details: false, ccDetails: false,
 };
 try { for (const name of JSON.parse(sessionStorage.getItem('hm_open') || '[]')) S.open.add(String(name)); } catch (_) { S.open.clear(); }
-try { S.details = sessionStorage.getItem('hm_details') === '1'; } catch (_) { S.details = false; }
+try { S.details = sessionStorage.getItem('hm_details') === '1'; S.ccDetails = sessionStorage.getItem('hm_cc_details') === '1'; } catch (_) { S.details = false; }
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
 const enc = encodeURIComponent;
@@ -257,17 +257,6 @@ const cpuPct = (st) => (st && st.load && st.load.length === 3 && st.num_cpu ? Ma
 const level = (p) => (p >= 90 ? 'high' : p >= 75 ? 'mid' : '');
 const bar = (p, cls) => `<progress class="meter ${cls || ''}" max="100" value="${p}"></progress>`;
 const ctxBar = (s) => bar(s.ctx.pct, s.ctx.pct >= 85 ? 'high' : s.ctx.pct >= 60 ? 'mid' : '');
-const meterRow = (label, value, p, title) => `<div class="mrow"${title ? ` title="${esc(title)}"` : ''}><div class="mtop"><span>${esc(label)}</span><span class="n">${esc(value)}</span></div>${bar(p, level(p))}</div>`;
-function health(st, max) {
-  if (!st) return '<div class="muted">No stats reported yet</div>';
-  const out = [];
-  const cpu = cpuPct(st);
-  if (cpu !== null) out.push(meterRow(`CPU · ${st.num_cpu} cores`, `${cpu}% · load ${st.load.map((l) => l.toFixed(1)).join(' / ')}`, cpu, 'Load average over 1 / 5 / 15 minutes, scaled by core count'));
-  if (st.mem_total) { const p = usedPct(st.mem_total, st.mem_free || 0); out.push(meterRow('RAM', `${fmtBytes(st.mem_total - (st.mem_free || 0))} / ${fmtBytes(st.mem_total)} (${p}%)`, p)); }
-  const disks = (st.disks || []).slice().sort((a, b) => (a.mount === '/' || a.mount === 'C:' ? -1 : b.mount === '/' || b.mount === 'C:' ? 1 : a.mount.localeCompare(b.mount)));
-  for (const d of disks.slice(0, max || 9)) { const p = usedPct(d.total, d.free); out.push(meterRow(d.mount, `${fmtBytes(d.total - d.free)} / ${fmtBytes(d.total)} (${p}%)`, p)); }
-  return out.join('');
-}
 function verChip(a) {
   const stale = isStale(a);
   return `<span class="ver${stale ? ' stale' : ''}" title="${stale ? `The server publishes ${esc(S.info.version)}; this machine has not updated yet` : 'Running the build this server publishes'}">${esc(agentVersion(a))}${stale ? ' · stale' : ''}</span>`;
@@ -537,6 +526,14 @@ ${row('CPU', m.cpu, m.cpu === null ? 'no load data' : `${m.st.num_cpu} cores · 
 ${row('Memory', m.mem, m.mem === null ? 'not reported' : `${fmtBytes(m.st.mem_total - m.st.mem_free)} of ${fmtBytes(m.st.mem_total)}`, 90, 90)}
 ${row(d && m.real.length > 1 ? 'Fullest disk' : 'Disk', d ? d.pct : null, d ? `${d.mount} · ${fmtBytes(d.used)} of ${fmtBytes(d.total)}` : 'not reported', 85, 90)}</div>`;
 }
+function healthTable(m) {
+  const line = (label, pct, text, cls, sys) => `<div class="drow${sys ? ' sys' : ''}"><span class="clip" title="${esc(label)}">${esc(label)}</span>${bar(pct, level(pct))}<span class="n muted">${esc(text)}</span><b class="n ${cls}">${pct}%</b></div>`;
+  return [
+    m.cpu === null ? '' : line('CPU', m.cpu, 'load ' + loadText(m.st), tone(m.cpu, 90, 90)),
+    m.mem === null ? '' : line('Memory', m.mem, `${fmtBytes(m.st.mem_total - m.st.mem_free)} / ${fmtBytes(m.st.mem_total)}`, tone(m.mem, 90, 90)),
+    ...m.disks.map((d) => line(d.mount, d.pct, `${fmtBytes(d.used)} / ${fmtBytes(d.total)}`, tone(d.pct, 85, 90), d.system)),
+  ].join('');
+}
 function stripDetails(a, m) {
   const guard = a.accept_accounts.length;
   const chips = (list) => (list.length ? list.map((x) => `<span class="tagc">${esc(x)}</span>`).join('') : '<span class="muted">none</span>');
@@ -552,12 +549,7 @@ function stripDetails(a, m) {
     ['Agent', `${verChip(a)}${isStale(a) ? ` <span class="muted n">server ${esc(S.info.version)}</span>` : ''}`],
     ['Registered', `<span class="n">${agoS(a.registered_at)}</span>`],
   ];
-  const line = (label, pct, text, cls, sys) => `<div class="drow${sys ? ' sys' : ''}"><span class="clip" title="${esc(label)}">${esc(label)}</span>${bar(pct, level(pct))}<span class="n muted">${esc(text)}</span><b class="n ${cls}">${pct}%</b></div>`;
-  const table = [
-    m.cpu === null ? '' : line('CPU', m.cpu, 'load ' + loadText(m.st), tone(m.cpu, 90, 90)),
-    m.mem === null ? '' : line('Memory', m.mem, `${fmtBytes(m.st.mem_total - m.st.mem_free)} / ${fmtBytes(m.st.mem_total)}`, tone(m.mem, 90, 90)),
-    ...m.disks.map((d) => line(d.mount, d.pct, `${fmtBytes(d.used)} / ${fmtBytes(d.total)}`, tone(d.pct, 85, 90), d.system)),
-  ].join('');
+  const table = healthTable(m);
   return `<div class="sx-details" id="sx-details"><div><h3>Configuration</h3><dl class="sx-dl">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
 <div><h3>Health, all mounts <span class="muted n">${m.st.collected_at ? 'collected ' + agoS(m.st.collected_at) : 'no stats yet'}</span></h3><div class="dtable">${table || '<span class="muted">This machine has not reported any stats.</span>'}</div></div></div>`;
 }
@@ -838,42 +830,113 @@ function toast(text, ok, ms) {
   render();
 }
 
-function machinesView() {
-  const i = S.info;
-  const q = S.q.trim().toLowerCase();
-  const cards = S.agents.filter((a) => !q || [a.name, a.ip, a.hostname, a.account, ...a.tags].some((v) => v.toLowerCase().includes(q))).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)).map((a) => {
-    const mine = S.sessions.filter((s) => s.machine === a.name);
-    const guard = a.accept_accounts.length;
-    const foot = !a.online ? `last seen ${agoS(a.last_seen)}` : !hasDesks(a) ? 'desks module off' : mine.length ? `${mine.length} desk${mine.length === 1 ? '' : 's'} · ${mine.filter((s) => s.status === 'working').length} working` : 'no sessions';
-    return `<article class="mcard${a.online ? '' : ' off'}">
-<header>${Sprite.html(Sprite.machine(a), 'msprite big')}<div class="min0 grow"><h3><span>${esc(a.name)}</span><i class="dot ${a.online ? 'working' : ''}"></i></h3><div class="n muted clip">${esc(a.ip)} · ${esc(a.hostname)}</div></div>${verChip(a)}</header>
-<div class="soft clip">${esc(osLine(a))} <span class="muted n">${esc(a.os)}/${esc(a.arch)}</span></div>
-<div class="tagrow"><span class="tagc ${guard ? 'warn' : ''}" title="${guard ? 'Runs only tasks labeled for: ' + esc(a.accept_accounts.join(', ')) : 'Runs any task'}">${esc(a.account)}${guard ? ' · guarded' : ''}</span>${a.runners.map((r) => `<span class="tagc info">${esc(r)}</span>`).join('')}${a.modules.map((m) => `<span class="tagc ok">${esc(m)}</span>`).join('')}${a.tags.map((t) => `<span class="tagc">#${esc(t)}</span>`).join('')}</div>
-<div class="mc-health">${health(a.stats, 1)}</div>
-<footer><span class="n muted grow clip">${foot}</span><button class="btn sm" data-reinstall="${esc(a.name)}" title="Open the installer with this machine's settings filled in">Reinstall</button><a class="btn sm" href="#/machine/${enc(a.name)}">${icon('open')}Open</a></footer>
+function osFriendly(a) {
+  const v = (a.stats && a.stats.os_version) || '';
+  if (!v) return `${a.os}`;
+  const win = /Windows \[Version 10\.0\.(\d+)/.exec(v);
+  if (win) return 'Windows ' + (Number(win[1]) >= 22000 ? '11' : '10');
+  return v.replace(/^Microsoft /, '').replace(/ GNU\/Linux/, '').replace(/\s*\([^)]*\)/g, '').trim() || v;
+}
+const osFull = (a) => `${(a.stats && a.stats.os_version) || a.os} (${a.os}/${a.arch})`;
+const hostExtra = (a) => (a.hostname && a.hostname.toLowerCase().replace(/\..*$/, '') !== a.name.toLowerCase() ? a.hostname : '');
+const sessionsOn = (a) => S.sessions.filter((s) => s.machine === a.name);
+function fleetState() {
+  const stale = S.agents.filter((a) => isStale(a));
+  const off = S.agents.filter((a) => !a.online);
+  const waiting = S.sessions.filter((s) => s.status === 'waiting');
+  const hot = S.agents.filter((a) => a.online && stripModel(a, []).alerts.some((x) => /% (full|used)|CPU load/.test(x[1])));
+  const alerts = [];
+  if (off.length) alerts.push(['bad', `${plural(off.length, 'machine is', 'machines are')} offline: ${off.map((a) => a.name).join(', ')}`]);
+  if (waiting.length) alerts.push(['warn', `${plural(waiting.length, 'session needs', 'sessions need')} you on ${[...new Set(waiting.map((s) => s.machine))].join(', ')}`]);
+  if (hot.length) alerts.push(['bad', `${plural(hot.length, 'machine is', 'machines are')} above disk, memory or CPU limits: ${hot.map((a) => a.name).join(', ')}`]);
+  if (stale.length) alerts.push(['warn', `${plural(stale.length, 'machine runs', 'machines run')} an older agent build: ${stale.map((a) => a.name).join(', ')}`]);
+  return { alerts, inSync: S.agents.length - stale.length, total: S.agents.length };
+}
+function cardVitals(a, m) {
+  const d = m.fullest;
+  const row = (label, pct, long, short, warnAt, badAt) => {
+    const cls = !a.online || pct === null ? 'stale' : tone(pct, warnAt, badAt);
+    const text = (t) => (pct === null ? '–' : esc(t).replace('{p}', `<b class="${cls}">${pct}%</b>`));
+    return `<div class="mrow"><div class="mtop"><span class="clip" title="${esc(label)}">${esc(label)}</span><span class="n long">${text(long)}</span><span class="n short">${text(short)}</span></div>${bar(pct || 0, cls === 'stale' ? 'stale' : level(pct || 0))}</div>`;
+  };
+  const mem = m.mem === null ? '' : `${fmtBytes(m.st.mem_total - m.st.mem_free)} / ${fmtBytes(m.st.mem_total)} ({p})`;
+  return `<div class="cvit">${row(m.st.num_cpu ? `CPU · ${m.st.num_cpu} cores` : 'CPU', m.cpu, m.cpu === null ? '' : '{p} · load ' + loadText(m.st), m.cpu === null ? '' : '{p} · load ' + m.st.load[0].toFixed(1), 90, 90)}
+${row('Memory', m.mem, mem, mem, 90, 90)}
+${row(d ? `Disk · ${d.mount}` : 'Disk', d ? d.pct : null, d ? `${fmtBytes(d.used)} / ${fmtBytes(d.total)} ({p})` : '', d ? `{p} of ${fmtBytes(d.total)}` : '', 85, 90)}</div>`;
+}
+function chipRow(a, max) {
+  const guard = a.accept_accounts.length;
+  const rest = [...a.modules.map((x) => `<span class="tagc ok">${esc(x)}</span>`), ...a.runners.map((x) => `<span class="tagc info">${esc(x)}</span>`), ...a.tags.map((x) => `<span class="tagc">#${esc(x)}</span>`)];
+  const names = [...a.modules, ...a.runners, ...a.tags.map((t) => '#' + t)];
+  const shown = rest.length > max - 1 ? max - 1 : rest.length;
+  return `<div class="chipline"><span class="tagc acct ${guard ? 'warn' : ''}" title="${guard ? 'Runs only tasks labeled for: ' + esc(a.accept_accounts.join(', ')) : 'Runs any task'}">${esc(a.account)}${guard ? ' · guarded' : ''}</span>${rest.slice(0, shown).join('')}${rest.length > shown ? `<span class="tagc more" title="${esc(names.slice(shown).join(', '))}">+${rest.length - shown}</span>` : ''}</div>`;
+}
+function desksLine(a) {
+  const mine = sessionsOn(a);
+  const waiting = mine.filter((s) => s.status === 'waiting').length;
+  const working = mine.filter((s) => s.status === 'working').length;
+  if (!a.online) return `<span class="muted">last seen ${agoS(a.last_seen)}</span>`;
+  if (!hasDesks(a)) return '<span class="muted">desks module off</span>';
+  if (!mine.length) return '<span class="muted">no sessions</span>';
+  return `${plural(mine.length, 'desk', 'desks')}${waiting ? ` · <span class="warn">${plural(waiting, 'needs', 'need')} you</span>` : working ? ` · <span class="ok">${working} working</span>` : ''}`;
+}
+function machineCard(a) {
+  const m = stripModel(a, sessionsOn(a));
+  const host = hostExtra(a);
+  return `<article class="mcard${a.online ? '' : ' off'}" data-m="${esc(a.name)}">
+<header>${Sprite.html(Sprite.machine(a), 'msprite big')}<div class="min0 grow"><h3 class="clamp2" title="${esc(a.name)}">${esc(a.name)}</h3>
+<div class="mc-status"><span class="${a.online ? 'st-working' : 'st-idle'}"><i class="dot ${a.online ? 'working' : ''}"></i>${a.online ? 'Online' : 'Offline'}</span>${isStale(a) ? verChip(a) : `<span class="n build">build ${esc(agentVersion(a))}</span>`}</div></div></header>
+<div class="mc-lines"><div class="n muted">${esc(a.ip)}${host ? ' · ' + esc(host) : ''}</div><div class="soft" title="${esc(osFull(a))}">${esc(osFriendly(a))} <span class="muted n">${esc(a.os)}/${esc(a.arch)}</span></div></div>
+${chipRow(a, 3)}
+${cardVitals(a, m)}
+<footer><span class="n grow">${desksLine(a)}</span><button class="icon-btn" data-reinstall="${esc(a.name)}" aria-label="Reinstall ${esc(a.name)}" title="Reinstall: open the installer with this machine's settings filled in">${icon('undo')}</button><a class="btn sm" href="#/machine/${enc(a.name)}">${icon('open')}Open</a></footer>
 </article>`;
-  }).join('');
-  let server = '<section class="server"><div class="muted">Loading server details…</div></section>';
-  if (i) {
-    const st = i.stats;
-    const day = i.tasks_24h;
-    const tc = i.task_counts;
-    const current = S.agents.filter((a) => agentVersion(a) === i.version).length;
-    const kv = [
-      ['Tasks, last 24 h', `${day.total} total${day.succeeded ? ` · <span class="ok">${day.succeeded} ok</span>` : ''}${day.failed ? ` · <span class="bad">${day.failed} failed</span>` : ''}`],
-      ['Average duration', day.succeeded ? span(day.avg_seconds) : '-'], ['Event streams', `${i.streams} live`], ['Database', `${fmtBytes(i.db_bytes)} · ${i.tasks_total} tasks`],
-      ['Agent build', i.version ? `${esc(i.version)} · ${current}/${S.agents.length} machines` : '-'],
-    ];
-    server = `<section class="server">
-<div class="srv-id">${Sprite.html('hive', 'msprite huge')}<div class="min0"><small class="lbl">Command center</small><h2>${esc(i.hostname)}</h2><div class="soft">${esc(st.os_version)} <span class="muted n">${esc(i.os)}/${esc(i.arch)}</span></div>
-<div class="n muted">server up ${span(Date.now() / 1000 - i.started_at)}${st.host_uptime ? ' · host up ' + span(st.host_uptime) : ''}</div>
-<div class="badges left n">${i.version ? `<span class="ok">${esc(i.version)}</span>` : ''}<span class="info">${int(tc.queued)} queued · ${int(tc.claimed) + int(tc.running)} running</span></div></div></div>
-<dl class="kvl"><small class="lbl">Hive</small>${kv.map(([k, v]) => `<div><dt>${k}</dt><dd class="n">${v}</dd></div>`).join('')}</dl>
-<div class="srv-health"><small class="lbl">Server health</small>${health(st)}</div>
+}
+function commandCenter() {
+  const i = S.info;
+  if (!i) return '<section class="sx"><div class="muted">Loading server details…</div></section>';
+  const srv = { name: i.hostname, online: true, modules: ['desks'], accept_accounts: [], meta: { version: i.version }, stats: i.stats, os: i.os, arch: i.arch, last_seen: 0 };
+  const m = stripModel(srv, []);
+  const f = fleetState();
+  const day = i.tasks_24h;
+  const tc = i.task_counts;
+  const running = int(tc.claimed) + int(tc.running);
+  const chips = [
+    `<span><b>${day.total}</b> tasks in 24 h${day.failed ? ` · <b class="bad">${day.failed} failed</b>` : ''}</span>`,
+    `<span>avg <b>${day.succeeded ? span(day.avg_seconds) : '–'}</b></span>`,
+    `<span><b>${int(tc.queued)}</b> queued · <b>${running}</b> running</span>`,
+    `<span>builds in sync <b class="${f.inSync < f.total ? 'warn' : 'ok'}">${f.inSync}/${f.total}</b></span>`,
+    `<span><b>${i.streams}</b> event streams</span>`,
+    `<span>database <b>${fmtBytes(i.db_bytes)}</b></span>`,
+  ];
+  const rows = [
+    ['Tasks, last 24 h', `<span class="n">${day.total} total</span>${day.succeeded ? ` <span class="ok n">${day.succeeded} ok</span>` : ''}${day.failed ? ` <span class="bad n">${day.failed} failed</span>` : ''}`],
+    ['Average duration', `<span class="n">${day.succeeded ? span(day.avg_seconds) : '–'}</span>`],
+    ['Queue', `<span class="n">${int(tc.queued)} queued · ${running} running</span>`],
+    ['Agent build', i.version ? `<span class="n">${esc(i.version)}</span> <span class="muted n">${f.inSync}/${f.total} machines</span>` : '<span class="muted">unknown</span>'],
+    ['Event streams', `<span class="n">${i.streams} live</span>`],
+    ['Database', `<span class="n">${fmtBytes(i.db_bytes)}</span> <span class="muted n">${i.tasks_total} tasks</span>`],
+    ['OS', `${esc(m.st.os_version || i.os)} <span class="muted n">${esc(i.os)}/${esc(i.arch)}</span>`],
+    ['Uptime', `<span class="n">server ${span(Date.now() / 1000 - i.started_at)}</span>${m.st.host_uptime ? ` <span class="muted n">host ${span(m.st.host_uptime)}</span>` : ''}`],
+  ];
+  const table = healthTable(m);
+  const alerts = [...m.alerts.filter((x) => x[0] !== 'info'), ...f.alerts];
+  return `<section class="sx">
+<div class="sx-row"><div class="sx-id">${Sprite.html('hive', 'msprite big')}<div class="min0"><small class="lbl">Command center</small><h2>${esc(i.hostname)}</h2>
+<div class="muted n" title="${esc(osFull(srv))}">${esc(osFriendly(srv))} · server up ${span(Date.now() / 1000 - i.started_at)}${m.st.host_uptime ? ' · host up ' + span(m.st.host_uptime) : ''}</div></div></div>
+<div class="badges left n cc-chips">${chips.join('')}</div>
+${stripVitals(srv, m)}
+<button class="btn sm sx-more" data-ccdetails aria-expanded="${S.ccDetails}" aria-controls="cc-details">${icon('down')}${S.ccDetails ? 'Hide details' : 'Details'}</button></div>
+${alerts.length ? `<ul class="sx-alerts">${alerts.map(([lvl, text]) => `<li class="${lvl}"><i></i><span>${esc(text)}</span></li>`).join('')}</ul>` : ''}
+${S.ccDetails ? `<div class="sx-details" id="cc-details"><div><h3>Hive</h3><dl class="sx-dl">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>
+<div><h3>Server health, all mounts <span class="muted n">${m.st.collected_at ? 'collected ' + agoS(m.st.collected_at) : 'no stats yet'}</span></h3><div class="dtable">${table || '<span class="muted">The server has not collected any stats.</span>'}</div></div></div>` : '<div id="cc-details" hidden></div>'}
 </section>`;
-  }
-  return `${server}
-<div class="mgrid">${cards}<button class="mcard addcard" data-addopen>${icon('plus')}<b>Add machine</b><span class="muted">One install command per machine</span></button></div>`;
+}
+function machinesView() {
+  const q = S.q.trim().toLowerCase();
+  const list = S.agents.filter((a) => !q || [a.name, a.ip, a.hostname, a.account, ...a.tags].some((v) => v.toLowerCase().includes(q))).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
+  return `${commandCenter()}
+<div class="mgrid">${list.map(machineCard).join('')}<button class="mcard addcard" data-addopen>${icon('plus')}<b>Add machine</b><span class="muted">One install command per machine</span></button></div>`;
 }
 
 const GHOST = '<svg class="spook" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="#eef0ff" d="M3 0h5v1h1v1h1v9H9v-1H8v1H6v-1H5v1H3v-1H2v1H1V2h1V1h1z"/><path fill="#1a2030" d="M3 3h2v2H3zM6 3h2v2H6z"/><path fill="#c9cdf0" d="M9 2h1v9H9z"/></svg>';
@@ -1149,6 +1212,12 @@ document.addEventListener('click', (e) => {
   }
   if ((el = hit('[data-repo]'))) { S.repo = el.dataset.repo; render(); return; }
   if ((el = hit('[data-filter]'))) { if (el.dataset.filter === 'dirty') S.dirty = !S.dirty; else S.working = !S.working; render(); return; }
+  if ((el = hit('[data-ccdetails]'))) {
+    S.ccDetails = !S.ccDetails;
+    try { sessionStorage.setItem('hm_cc_details', S.ccDetails ? '1' : '0'); } catch (_) { S.note = null; }
+    render();
+    return;
+  }
   if ((el = hit('[data-details]'))) {
     S.details = !S.details;
     try { sessionStorage.setItem('hm_details', S.details ? '1' : '0'); } catch (_) { S.note = null; }
