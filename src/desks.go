@@ -365,10 +365,10 @@ func deskStatus(raw string, blocked bool) string {
 		return "waiting"
 	case raw == "busy":
 		return "working"
-	case raw == "idle":
-		return "idle"
+	case raw == "waiting":
+		return "waiting"
 	}
-	return "waiting"
+	return "idle"
 }
 
 func (m *desksModule) finish(reg *deskReg, file string, st *deskStats, usage []deskUsage, subFiles int, g *deskGit, pane *deskPane) deskSession {
@@ -787,7 +787,7 @@ func (m *desksModule) Action(ctx context.Context, req json.RawMessage) ModuleRes
 	if r.Action == "close" {
 		return m.closeSession(ctx, reg)
 	}
-	if reg.Status != "idle" {
+	if deskStatus(reg.Status, false) != "idle" {
 		return deskFail("Session is busy; wait until it is idle")
 	}
 	pane := deskPaneFor(reg, m.titleOf(reg), m.freshPanes(ctx))

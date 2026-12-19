@@ -221,8 +221,9 @@ func TestDesksStatusMapping(t *testing.T) {
 		{"busy", false, "working"},
 		{"idle", false, "idle"},
 		{"waiting", false, "waiting"},
-		{"", false, "waiting"},
-		{"something-new", false, "waiting"},
+		{"", false, "idle"},
+		{"shell", false, "idle"},
+		{"something-new", false, "idle"},
 		{"busy", true, "waiting"},
 		{"idle", true, "waiting"},
 	}
@@ -1189,5 +1190,31 @@ func TestDesksPaneByConversationTitle(t *testing.T) {
 	}
 	if p := deskPaneFor(&deskReg{SessionID: deskTestSID, Name: "x", Cwd: "/work/d"}, "Owned", panes); p != nil {
 		t.Fatalf("a pane that names another session must not match by title, got %+v", p)
+	}
+}
+
+func TestDesksFindsHerdrUnderTheHomeDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a unix executable bit")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", t.TempDir())
+	if _, ok := deskFindBin("herdr-not-installed"); ok {
+		t.Fatal("a missing binary must not be found")
+	}
+	dir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "herdr-test")
+	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := deskFindBin("herdr-test"); !ok || got != want {
+		t.Fatalf("deskFindBin = %q %v, want %q", got, ok, want)
+	}
+	if _, ok := deskFindBin(filepath.Join("some", "dir", "herdr-test")); ok {
+		t.Fatal("a path that does not exist must not fall back to the home directory")
 	}
 }

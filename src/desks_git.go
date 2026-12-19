@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -242,8 +243,8 @@ func deskLoose(raw json.RawMessage) string {
 }
 
 func deskListPanes(ctx context.Context, bin string) ([]deskPane, bool) {
-	path, err := exec.LookPath(bin)
-	if err != nil {
+	path, ok := deskFindBin(bin)
+	if !ok {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -314,7 +315,30 @@ func deskPaneByTitle(title, cwd string, panes []deskPane) *deskPane {
 	return found
 }
 
+func deskFindBin(bin string) (string, bool) {
+	if path, err := exec.LookPath(bin); err == nil {
+		return path, true
+	}
+	if strings.ContainsAny(bin, `/\`) {
+		return "", false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", false
+	}
+	for _, dir := range []string{".local/bin", "bin", ".cargo/bin"} {
+		path := filepath.Join(home, dir, bin)
+		if st, err := os.Stat(path); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+			return path, true
+		}
+	}
+	return "", false
+}
+
 func deskHerdr(ctx context.Context, bin string, args ...string) (string, error) {
+	if path, ok := deskFindBin(bin); ok {
+		bin = path
+	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
